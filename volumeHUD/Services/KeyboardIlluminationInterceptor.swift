@@ -14,14 +14,16 @@
             case illuminationDown = 22
         }
 
-        private static let maximumRawBrightness: Float = 342
-        private static let stepCount: Float = 16
-        private static let keyDownState = 0x0A
-        private static let systemDefinedEventType: UInt32 = 14
-        private static let keyboardServiceNames = [
-            "AppleHIDKeyboardEventDriverV2",
-            "AppleHIDKeyboardEventDriver",
-        ]
+        private enum Constants {
+            static let maximumRawBrightness: Float = 342
+            static let stepCount: Float = 16
+            static let keyDownState = 0x0A
+            static let systemDefinedEventType: UInt32 = 14
+            static let keyboardServiceNames = [
+                "AppleHIDKeyboardEventDriverV2",
+                "AppleHIDKeyboardEventDriver",
+            ]
+        }
 
         private weak var hudController: HUDController?
         private var eventTap: CFMachPort?
@@ -32,8 +34,6 @@
         init(hudController: HUDController) {
             self.hudController = hudController
         }
-
-        deinit {}
 
         /// Start only when an internal keyboard exposing the backlight property is present.
         @discardableResult
@@ -53,7 +53,7 @@
                 tap: .cghidEventTap,
                 place: .headInsertEventTap,
                 options: .defaultTap,
-                eventsOfInterest: 1 << Self.systemDefinedEventType,
+                eventsOfInterest: 1 << Constants.systemDefinedEventType,
                 callback: Self.eventTapCallback,
                 userInfo: userInfo,
             ) else {
@@ -102,7 +102,7 @@
                 return Unmanaged.passRetained(event)
             }
 
-            guard type.rawValue == Self.systemDefinedEventType else {
+            guard type.rawValue == Constants.systemDefinedEventType else {
                 return Unmanaged.passRetained(event)
             }
             return interceptor.handleEvent(event)
@@ -123,7 +123,7 @@
             let keyCode = (data1 & 0xFFFF_0000) >> 16
             let keyFlags = data1 & 0x0000_FFFF
             let keyState = (keyFlags & 0xFF00) >> 8
-            guard keyState == Self.keyDownState, let keyType = KeyType(rawValue: keyCode) else {
+            guard keyState == Constants.keyDownState, let keyType = KeyType(rawValue: keyCode) else {
                 return Unmanaged.passRetained(event)
             }
 
@@ -138,7 +138,7 @@
         }
 
         private nonisolated static func readKeyboardBrightness() -> (service: io_service_t, raw: Float)? {
-            for serviceName in keyboardServiceNames {
+            for serviceName in Constants.keyboardServiceNames {
                 guard let matching = IOServiceMatching(serviceName) else { continue }
                 let service = IOServiceGetMatchingService(kIOMainPortDefault, matching)
                 guard service != 0 else { continue }
@@ -149,7 +149,7 @@
                     0,
                 )?.takeRetainedValue() as? NSNumber {
                     let raw = property.floatValue
-                    guard raw.isFinite, raw >= 0, raw <= maximumRawBrightness else {
+                    guard raw.isFinite, raw >= 0, raw <= Constants.maximumRawBrightness else {
                         IOObjectRelease(service)
                         return nil
                     }
@@ -164,11 +164,11 @@
             guard let (service, currentRawValue) = readKeyboardBrightness() else { return nil }
             defer { IOObjectRelease(service) }
 
-            let step = maximumRawBrightness / stepCount
+            let step = Constants.maximumRawBrightness / Constants.stepCount
             let requestedRawValue: Float
             switch keyType {
             case .illuminationUp:
-                requestedRawValue = min(maximumRawBrightness, (round(currentRawValue / step) + 1) * step)
+                requestedRawValue = min(Constants.maximumRawBrightness, (round(currentRawValue / step) + 1) * step)
             case .illuminationDown:
                 requestedRawValue = max(0, (round(currentRawValue / step) - 1) * step)
             }
@@ -193,13 +193,13 @@
             }
 
             let actualRawValue = readback.floatValue
-            guard actualRawValue.isFinite, actualRawValue >= 0, actualRawValue <= maximumRawBrightness else {
+            guard actualRawValue.isFinite, actualRawValue >= 0, actualRawValue <= Constants.maximumRawBrightness else {
                 return nil
             }
             if !atBoundary, abs(actualRawValue - currentRawValue) < 0.5 {
                 return nil
             }
-            return min(1, max(0, actualRawValue / maximumRawBrightness))
+            return min(1, max(0, actualRawValue / Constants.maximumRawBrightness))
         }
     }
 #endif
